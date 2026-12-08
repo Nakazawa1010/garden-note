@@ -3621,41 +3621,85 @@ ACH.push({ id: 'bbprune', n: '冬の手入れ', d: 'ブルーベリーを3回剪
 // 育種と病気: 花の向き（横向きは劣性）・苗の葉柄の色・病気は優しめ（枯れるほどにはしない）
 // 乱数は別の流れ G.rs10（ほかの植物・既存の交配の再現を変えない）
 function rnd10(){ if (G.rs10 == null) G.rs10 = (G.seed * 271 + 10007) | 0; var s = (G.rs10 + 0x6D2B79F5) | 0; G.rs10 = s; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-var HPOT = [{ n: '小鉢', cap: 4, p: 0 }, { n: '中鉢', cap: 8, p: 300 }, { n: '大鉢', cap: 14, p: 800 }];
+// 鉢の段（2026-12 ご主人「ポリポットからだんだん鉢を大きく。根は見せずに内部でパンパンに」）
+// v: 鉢の土の量（根の量 p.rm がこれに届くとパンパン＝根詰まり）, cap: 芽の上限, s: 絵の大きさ
+var HPOT = [
+  { n: '3号ポリポット', mc: 1, cap: 2, p: 0, v: 0.33, s: 0.62, poly: true },
+  { n: '4号鉢', mc: 1, cap: 3, p: 80, v: 0.8, s: 0.74 },
+  { n: '5号鉢', mc: 2, cap: 5, p: 150, v: 1.3, s: 0.86 },
+  { n: '6号鉢', mc: 3, cap: 8, p: 300, v: 2.2, s: 1 },
+  { n: '7号鉢', mc: 4, cap: 11, p: 500, v: 3.5, s: 1.1 },
+  { n: '8号鉢', mc: 5, cap: 14, p: 800, v: 5, s: 1.2 }
+];
+var HPOT_MAX = HPOT.length - 1;
 function hIsHel(p){ return p && p.sp === 'hel'; }
-// 古い記録にも芽の数と鉢を持たせる
+// 古い記録にも芽の数・鉢・根の量を持たせる（旧 小/中/大 → 5号/6号/8号）
 function hc(p){
   if (!hIsHel(p)) return p;
   var big = p.blooms || (p.stage >= 3 && p.gp >= hMat(p));
   if (p.buds == null) p.buds = p.stage >= 3 ? (p.g.kind === 'argut' ? 3 : big ? 3 + Math.min(3, p.blooms || 1) : 1) : 0;
-  if (p.potS == null) p.potS = big ? 1 : 0;
+  if (p.potN == null) {
+    p.potN = p.potS != null ? [2, 3, 5][p.potS] : big ? 3 : p.stage >= 3 ? 2 : 0;
+    if (p.potN < 3 && p.buds > HPOT[p.potN].cap) p.potN = HPOT.findIndex(function(x){ return x.cap >= p.buds; });
+    delete p.potS;
+  }
+  if (p.rm == null) p.rm = p.stage === 0 ? 0 : p.stage <= 2 ? 0.05 + p.gp * 0.02 : HPOT[p.potN].v * clamp(p.buds / HPOT[p.potN].cap, 0.35, 1);
+  if (p.germW == null && p.stage >= 3 && big) p.germW = (p.born || G.week) - 3 * 48;
+  if (p.crowns == null) p.crowns = p.stage < 3 || !p.blooms ? 1 : clamp(Math.ceil((p.buds || 1) / 3), 1, HPOT[p.potN].mc);
   if (!p.g.face) p.g.face = [0, 0];
   return p;
 }
-function hCap(p){ return HPOT[hc(p).potS].cap; }
-function hRootBound(p){ return hc(p).stage >= 3 && p.stage < 7 && p.buds >= hCap(p); }
+// 株の年（芽が出てからの年数）。1〜3年目は株元が1つ、そのあと秋ごとに株元が増える
+function hAgeY(p){ return (G.week - (p.germW != null ? p.germW : p.born || 0)) / 48; }
+function hBudCap(p){ hc(p); return p.g.kind === 'argut' ? HPOT[p.potN].cap : Math.min(HPOT[p.potN].cap, p.crowns * 3); }
+function hCap(p){ return HPOT[hc(p).potN].cap; }
+function hFill(p){ hc(p); return p.rm / HPOT[p.potN].v; }
+function hRootBound(p){ return hc(p).stage >= 1 && p.stage < 7 && hFill(p) >= 1; }
+function hRootSoon(p){ return hc(p).stage >= 1 && p.stage < 7 && !hRootBound(p) && hFill(p) >= 0.8; }
 function hSY(){ return seasonYear(G.week); }
 function hNote(p, t){ p.hist.push({ w: G.week, t: t }); p.last = p.short = t; }
+// 根の育ち（週ごと）。秋がいちばん、春がつぎ、冬はゆっくり、夏はほとんど伸びない。鉢いっぱいで止まる
+function hRootGrow(p, env){
+  var m = hMonth(G.week), V = HPOT[p.potN].v;
+  var sea = m <= 2 ? 0.05 : m <= 5 ? 1 : m <= 8 ? 0.45 : 0.8;
+  if (env.t >= 28) sea *= 0.3;
+  var r = (0.028 / (1 + p.rm * 0.5) + (p.blooms ? 0 : 0.03)) * sea * (0.3 + 0.7 * p.health / 100) * (p.wetW ? 0.5 : 1);
+  p.rm = Math.min(V * 1.05, p.rm + Math.max(p.rm, 0.06) * r);
+}
 
-// ---- 植え替え・鉢増し（2〜4月・9〜11月）----
+// ---- 植え替え・鉢増し（2〜4月・9〜11月）。ひと回りずつがよい ----
 function hRepotSeason(){ var m = hMonth(G.week); return (m >= 8 && m <= 10) || (m >= 3 && m <= 5); }
-function hCanRepot(p){ return hIsHel(p) && p.stage >= 2 && p.stage < 7 && hc(p).potS < 2 && hRepotSeason() && p.repotW == null; }
-function hRepot(id){
+function hCanRepot(p){ return hIsHel(p) && p.stage >= 2 && p.stage < 7 && hc(p).potN < HPOT_MAX && hRepotSeason() && p.repotW == null; }
+// 植え替え先の候補（いまより大きい鉢）。2段以上とばすと「大きすぎ」
+function hRepotChoices(p){
+  hc(p); var out = [];
+  for (var i = p.potN + 1; i <= HPOT_MAX; i++) out.push({ i: i, n: HPOT[i].n, p: HPOT[i].p, big: p.rm / HPOT[i].v < 0.3 });
+  return out;
+}
+function hRepot(id, to){
   var p = G.plants[id]; if (!hIsHel(p)) return { ok: false, reason: '植え替えできるのはクリスマスローズです。' };
   hc(p);
   if (!hRepotSeason()) return { ok: false, reason: '植え替えは2〜4月か9〜11月にします（夏と真冬は根を傷めやすい）。' };
-  if (p.potS >= 2) return { ok: false, reason: 'もう大鉢です。これより大きくするなら株分けを。' };
-  var nx = HPOT[p.potS + 1];
+  if (p.potN >= HPOT_MAX) return { ok: false, reason: 'もう8号鉢です。これより大きくするなら株分けを。' };
+  if (p.repotW != null) return { ok: false, reason: '植え替えたばかりです。根が落ち着くまで待ちましょう。' };
+  to = to == null ? p.potN + 1 : +to;
+  if (!(to > p.potN && to <= HPOT_MAX)) return { ok: false, reason: 'その鉢には植え替えられません。' };
+  var nx = HPOT[to];
   if (G.money < nx.p) return { ok: false, reason: 'お金が足りません（' + nx.n + ' ' + yen(nx.p) + '）。' };
   earn(-nx.p, '「' + p.name + '」を' + nx.n + 'に植え替え');
-  p.potS++; p.repotW = 2; p.health = Math.max(1, p.health - 4);
-  var t = nx.n + 'に植え替えた（根を少し整えたので2週ほど育ちがゆっくり。芽は' + nx.cap + 'つまで増やせる）';
+  var was = hRootBound(p), from = HPOT[p.potN].n;
+  p.potN = to; p.repotW = 2; p.health = Math.max(1, p.health - 4);
+  var fill = p.rm / nx.v, t;
+  if (fill < 0.3) {
+    p.wetW = 10;
+    t = from + 'から' + nx.n + 'へ植え替えた。根にくらべて鉢が大きく、土がなかなか乾かない（しばらく育ちがゆっくり。ひと回りずつ大きくするのがおすすめ）';
+  } else t = from + 'から' + nx.n + 'へ植え替えた' + (was ? '（窮屈だった根がのびのびした）' : '') + '。2週ほど育ちがゆっくり。芽は' + nx.cap + 'つまで増やせる';
   hNote(p, t); markAdd(p, G.week, 'pot'); G.stat = G.stat || {}; G.stat.repot = (G.stat.repot || 0) + 1;
   return { ok: true, msg: t };
 }
 // ---- 株分け（秋・芽6つ以上・無茎種だけ）----
 function hDivSeason(){ var m = hMonth(G.week); return m >= 3 && m <= 5; }
-function hCanDivide(p){ return hIsHel(p) && p.stage === 3 && p.g.kind !== 'argut' && hc(p).buds >= 6 && hDivSeason(); }
+function hCanDivide(p){ return hIsHel(p) && p.stage === 3 && p.g.kind !== 'argut' && hc(p).buds >= 6 && p.crowns >= 2 && hDivSeason(); }
 function hDivide(id){
   var p = G.plants[id]; if (!hIsHel(p)) return { ok: false, reason: '株分けできるのはクリスマスローズです。' };
   hc(p);
@@ -3663,14 +3707,15 @@ function hDivide(id){
   if (!hDivSeason()) return { ok: false, reason: '株分けは秋（9〜11月）にします。' };
   if (p.stage !== 3) return { ok: false, reason: '花や種のさやがついていない、休んでいる株だけ分けられます。' };
   if (p.buds < 6) return { ok: false, reason: '芽が6つ以上ある大きな株だけ分けられます（いま' + p.buds + 'つ）。' };
+  if (p.crowns < 2) return { ok: false, reason: '株元がまだ1つなので分けられません。年を重ねて株元が分かれてからにしましょう。' };
   var pot = typeof UI !== 'undefined' && UI.gTarget != null && G.pots[UI.gTarget] == null ? UI.gTarget : G.pots.indexOf(null);
   if (pot < 0) return { ok: false, reason: '空いている鉢がありません。' };
   var base = p.name.replace(/（分\d+）$/, ''), n = Object.values(G.plants).filter(function(q){ return q.name.indexOf(base + '（分') === 0; }).length + 1;
   var nid = 'p' + (G.nid++), q = JSON.parse(JSON.stringify(p));
   var half = Math.floor(p.buds / 2);
   q.id = nid; q.name = base + '（分' + n + '）'; q.pot = pot; q.fruits = []; q.marks = []; q.born = G.week; q.clone = p.name; q.hist = [{ w: G.week, t: '「' + p.name + '」から株分けした（同じ性質）' }];
-  q.buds = half; q.potS = 1; q.divY = hSY(); q.health = Math.max(20, p.health - 10); q.last = q.short = '株分けした株（今年と来年は花が少なめ）'; q.pkAim = ''; q.pkMemo = '';
-  p.buds -= half; p.divY = hSY(); p.health = Math.max(20, p.health - 10);
+  q.crowns = Math.max(1, Math.floor(p.crowns / 2)); p.crowns = Math.max(1, p.crowns - q.crowns); q.buds = half; q.rm = p.rm * half / p.buds; q.potN = Math.max(2, HPOT.findIndex(function(x){ return x.v >= q.rm / 0.6; })); if (q.potN < 0) q.potN = 4; q.wetW = 0; q.repotW = null; q.divY = hSY(); q.health = Math.max(20, p.health - 10); q.last = q.short = '株分けした株（今年と来年は花が少なめ）'; q.pkAim = ''; q.pkMemo = '';
+  p.rm *= (p.buds - half) / p.buds; p.buds -= half; p.divY = hSY(); p.health = Math.max(20, p.health - 10);
   hNote(p, '株分けして「' + q.name + '」を空き鉢に植えた（芽 ' + p.buds + 'と' + q.buds + 'に分けた）');
   G.plants[nid] = q; G.pots[pot] = nid;
   G.stat = G.stat || {}; G.stat.divide = (G.stat.divide || 0) + 1;
@@ -3725,11 +3770,23 @@ hSim = function(p, env){
     p.late = false; p.cold = 0; p.waitNote = 0;
     return ['今年の春は芽が出なかった。もう一冬待つ（保存した種は発芽がそろわない）'];
   }
-  var gp0 = p.gp;
+  var gp0 = p.gp, w0 = p.water, rb0 = hRootBound(p), wet = p.wetW > 0;
+  // パンパンの鉢は水を吸い上げてすぐ乾く。大きすぎる鉢は土が乾かない
+  if (wet && env.t >= 26) p.water = Math.min(2, p.water + 1);
   notes = _hSimC(p, env);
+  p.water = w0;
+  if (rb0 && p.stage < 7 && env.t > 20 && env.w !== '雨' && p.water <= 1 && p.health > 30) { p.health = Math.max(30, p.health - 3); if (!p.dryN || G.week - p.dryN >= 8) { p.dryN = G.week; notes.push('鉢の中が根でいっぱいで、水やりしてもすぐ乾いてしまう'); } }
+  if (p.stage >= 1 && p.stage < 7) {
+    hRootGrow(p, env);
+    if (p.wetW > 0) { p.gp = gp0 + (p.gp - gp0) * 0.75; p.wetW--; if (!p.wetW) { p.wetW = 0; notes.push('根が鉢になじんで、土の乾き方がふつうになった'); } }
+    if (!rb0 && hRootBound(p)) notes.push('鉢の中が根でパンパンになった（根詰まり）。' + (p.potN < HPOT_MAX ? '植え替え（2〜4月・9〜11月）でひと回り大きな鉢へ' : '8号鉢なので、秋に株分けを'));
+    else if (hRootSoon(p) && !p.soonN) { p.soonN = 1; notes.push('鉢底の穴から根が少しのぞいている。そろそろ植え替えどき'); }
+    if (!hRootSoon(p) && !hRootBound(p)) p.soonN = 0;
+  }
   if (p.stage >= 7) return notes;
   // 植え替え直後は2週ほど育ちがゆっくり
   if (p.repotW != null) { if (p.repotW > 0) { p.gp = gp0 + (p.gp - gp0) * 0.3; p.repotW--; } if (p.repotW <= 0) p.repotW = null; }
+  if (st === 0 && p.stage === 1) { p.rm = 0.05; p.germW = G.week; p.crowns = 1; }
   if (st === 2 && p.stage === 3) p.buds = Math.max(p.buds || 0, 1);
   // 季節の波: 秋（11月末）に芽が増え、春（5月末）に新しい葉で少し増える
   var rb = hRootBound(p);
@@ -3740,8 +3797,11 @@ hSim = function(p, env){
       else add = p.health >= 60 ? 1 : 0;
       if (p.g.kind === 'argut' && mon === 11) add = 0;
     }
-    if (add) { p.buds = Math.min(hCap(p), p.buds + add); notes.push(mon === 5 ? '秋のあいだに根が張り、株元の芽が' + add + 'つ増えた（芽 ' + p.buds + '）' : '新しい葉が出そろった（芽 ' + p.buds + '）'); }
-    if (hRootBound(p) && !rb) notes.push('鉢いっぱいに根が回った（根詰まり）。植え替え（2〜4月・9〜11月）で大きな鉢に');
+    // 株元（芽の出る場所）が増える: 3年目の秋から、根に余裕があって元気なら1つずつ（鉢が小さいと増えない）
+    if (mon === 5 && p.g.kind !== 'argut' && !rb && p.health >= 50 && hAgeY(p) >= 2.4 && p.crowns < HPOT[p.potN].mc) { p.crowns++; notes.push('株元の横から新しい芽の出る場所が分かれた（株元 ' + p.crowns + 'つ）'); }
+    else if (mon === 5 && p.g.kind !== 'argut' && !rb && hAgeY(p) >= 2.4 && p.crowns >= HPOT[p.potN].mc && p.crowns < 5 && !p.mcN) { p.mcN = 1; notes.push('株が鉢いっぱいに広がっている。鉢を大きくすると株元がまた増やせる'); }
+    add = Math.max(0, Math.min(add, hBudCap(p) - p.buds));
+    if (add) { p.buds = Math.min(hBudCap(p), p.buds + add); notes.push(mon === 5 ? '秋のあいだに根が張り、株元の芽が' + add + 'つ増えた（芽 ' + p.buds + '）' : '新しい葉が出そろった（芽 ' + p.buds + '）'); }
   }
   if (rb && p.stage === 3 && mon >= 3 && mon <= 10 && G.week % 4 === 1) { p.health = Math.max(1, p.health - 1); }
   // 有茎種: 咲いた茎は枯れて新しい茎に替わる
@@ -3804,7 +3864,7 @@ plantSeed = function(packetId, potIdx){
     var p = G.plants[r.id], age = seedAge(pk);
     if (!pk.bought && age <= 4 && !pk.synth) { p.fresh = true; if (!p.viable && rnd10() < 0.5) p.viable = true; }
     else if (age > 8 && rnd10() < 0.35) p.late = true;
-    p.potS = 0; p.buds = 0;
+    p.potN = 0; p.buds = 0; p.rm = 0;
   }
   return r;
 };
@@ -3834,8 +3894,9 @@ hProg = function(p){
   if (p.stage === 0 && p.fresh) o.txt += '（採りまき）';
   if (p.stage >= 3 && p.stage < 7) {
     var cap = hCap(p);
-    o.txt += '。' + (p.g.kind === 'argut' ? '茎 ' : '芽 ') + p.buds + '／' + HPOT[p.potS].n + '（' + cap + 'まで）' + (hRootBound(p) ? '・<b>根詰まり</b>' : '');
-  }
+    o.txt += '。' + (p.g.kind === 'argut' ? '茎 ' : '芽 ') + p.buds + '／' + HPOT[p.potN].n + '（' + hBudCap(p) + 'まで）';
+  } else if (p.stage >= 1 && p.stage < 7) o.txt += '。' + HPOT[p.potN].n;
+  if (p.stage >= 1 && p.stage < 7) o.txt += hRootBound(p) ? '・<b>根詰まり</b>' : hRootSoon(p) ? '・そろそろ植え替えどき' : p.wetW ? '・鉢が大きく土が乾きにくい' : '';
   if (p.spot) o.txt += '。黒い斑点病';
   if (p.gray) o.txt += '。灰色かび';
   return o;
@@ -3856,7 +3917,9 @@ var _hintsH = hints;
 hints = function(){
   var h = _hintsH(), lp = livingPlants().filter(hIsHel);
   var rb = lp.find(function(p){ return hRootBound(p); });
-  if (rb) h.push('🪴 「' + rb.name + '」が根詰まりしています。' + (hRepotSeason() ? '今は植え替えどきです（' + (rb.potS < 2 ? HPOT[rb.potS + 1].n + 'へ' : '大鉢なら株分けを') + '）。' : '植え替えは2〜4月・9〜11月にできます。'));
+  if (rb) h.push('🪴 「' + rb.name + '」が根詰まりしています。' + (hRepotSeason() ? '今は植え替えどきです（' + (rb.potN < HPOT_MAX ? 'ひと回り大きな' + HPOT[rb.potN + 1].n + 'へ' : '8号鉢なら秋に株分けを') + '）。' : '植え替えは2〜4月・9〜11月にできます。'));
+  var sn = !rb && hRepotSeason() && lp.find(function(p){ return hRootSoon(p) && hCanRepot(p); });
+  if (sn) h.push('🪴 「' + sn.name + '」の鉢底から根がのぞいています。今のうちに' + HPOT[sn.potN + 1].n + 'へ植え替えると、根詰まりせずに育ちます。');
   var lf = lp.find(hCanLeaf);
   if (lf) h.push('✂ 冬はクリスマスローズの古葉切りどきです。「' + lf.name + '」の古い葉を切ると、花がよく見えて病気も防げます。');
   var dv = lp.find(hCanDivide);
@@ -7979,7 +8042,7 @@ function renderPot(i){
   if (alive && G.bag && G.bag.katsu > 0 && p.health < 100) o += '<button data-act="katsu" data-id="' + p.id + '" title="元気を25回復">💊 活力剤（' + G.bag.katsu + '）</button>';
   if (isBb(p) && p.berry && p.berry.ripe) o += '<button class="pri" data-act="bpick" data-id="' + p.id + '">🫐 収穫</button>';
   if (bCanPrune(p)) o += '<button data-act="bprune" data-id="' + p.id + '" title="冬の休眠中に古い枝・混んだ枝を切る。春の花は減るが実が大きく甘くなる">✂ 剪定</button>';
-  if (hCanRepot(p)) o += '<button data-act="hrepot" data-id="' + p.id + '" title="ひと回り大きな鉢へ。芽を増やせる上限が上がる">🪴 ' + HPOT[p.potS + 1].n + 'に植え替え（' + yen(HPOT[p.potS + 1].p) + '）</button>';
+  if (hCanRepot(p)) o += '<button data-act="hrepotpick" data-id="' + p.id + '" title="大きな鉢へ植え替える。ひと回りずつがおすすめ。芽を増やせる上限が上がる">🪴 植え替え（' + HPOT[p.potN].n + '→）</button>';
   if (hCanDivide(p)) o += '<button data-act="hdiv" data-id="' + p.id + '" title="大株を2つに分けて空き鉢へ。同じ花が咲く株が増える（今年と来年は花が少なめ）">🌿 株分け</button>';
   if (hCanLeaf(p)) o += '<button data-act="hleaf" data-id="' + p.id + '" title="去年の葉を根元から切る。花がよく見え、黒い斑点病を防ぐ">✂ 古葉切り</button>';
   if (hCanStem(p)) o += '<button data-act="hstem" data-id="' + p.id + '" title="咲き終わった花茎を根元から切る。株が太り、来年の芽が増える">✂ 花茎切り</button>';
@@ -8103,7 +8166,7 @@ function showDetail(id){
     o += '<tr><th>実る力</th><td>' + (p.g.kind === 'nc' || p.g.kind === 'nh' ? (p.g.fertile ? '種間交雑だが、まれに種をつけられる株' : '種間交雑のため、ほとんど種をつけない') : 'ふつう') + '</td></tr>';
     o += '<tr><th>置き場</th><td>' + ['日なた', '半日陰'][p.place || 0] + '<span class="small">（夏は半日陰が安全。冬は日なたの方がよく育つ）</span></td></tr>';
     hc(p);
-    if (p.stage >= 3 && p.stage < 7) o += '<tr><th>株の大きさ</th><td>' + (p.g.kind === 'argut' ? '茎 ' : '芽 ') + p.buds + '　' + HPOT[p.potS].n + '（' + hCap(p) + 'まで）' + (hRootBound(p) ? '　<b style="color:#b0442c">根詰まり</b>' : '') + '<span class="small">（' + (p.g.kind === 'argut' ? '茎1本に花の房が1つ。咲いた茎は枯れて新しい茎に替わる' : '芽が多いほど花が増える。秋と春に増え、2〜4月・9〜11月に植え替え・秋に株分けできる') + '）</span></td></tr>';
+    if (p.stage >= 3 && p.stage < 7) o += '<tr><th>株の大きさ</th><td>' + (p.g.kind === 'argut' ? '茎 ' : '芽 ') + p.buds + (p.g.kind === 'argut' ? '' : '・株元 ' + p.crowns) + '　' + HPOT[p.potN].n + '（' + hBudCap(p) + 'まで）' + (hRootBound(p) ? '　<b style="color:#b0442c">根詰まり</b>' : hRootSoon(p) ? '　<b>そろそろ植え替えどき</b>' : p.wetW ? '　鉢が大きく土が乾きにくい' : '') + '<span class="small">（' + (p.g.kind === 'argut' ? '茎1本に花の房が1つ。咲いた茎は枯れて新しい茎に替わる' : '芽が多いほど花が増える。秋と春に増え、2〜4月・9〜11月に植え替え・秋に株分けできる') + '）</span></td></tr>';
     var hst = [];
     if (p.leafY === hSY()) hst.push('この冬は古葉切り済み');
     if (p.stemCutY === hSY()) hst.push('花茎切り済み');
@@ -8918,9 +8981,11 @@ contestResHTML = function(r){
 function potSVGs(cx, gy, s, p){ return '<g transform="translate(' + cx + ' ' + gy + ') scale(' + s + ') translate(' + (-cx) + ' ' + (-gy) + ')">' + potSVG(cx, gy, p) + '</g>'; }
 // 株元（クラウン）の位置。真ん中にそろえず、芽の数に応じて左右にずらす
 function hCrowns(p, ps){
-  var r = mb(hs(p.id + 'crown')), n = p.stage <= 2 ? 1 : clamp(Math.ceil((p.buds || 1) / 2.5), 1, 5);
-  var W = 50 * ps, out = [];
-  for (var i = 0; i < n; i++) { var t = n === 1 ? (r() - 0.5) * 0.5 : i / (n - 1) - 0.5; out.push({ x: 130 + t * W * (n === 1 ? 0.6 : 1.0) + (r() - 0.5) * 8 * ps, d: 0.85 + r() * 0.3 }); }
+  // 株元（芽の出る場所）: 1〜3年目は1つ。増えた株元は最初の株元のまわりへ、左右交互に少しずつ離れて出る
+  var r = mb(hs(p.id + 'crown')), n = p.stage <= 2 ? 1 : clamp(hc(p).crowns || 1, 1, 5), out = [];
+  var x0 = 130 + (r() - 0.5) * 16 * ps, side = r() < 0.5 ? -1 : 1;
+  out.push({ x: x0, d: 1 });
+  for (var i = 1; i < n; i++) { var k = Math.ceil(i / 2), sd = (i % 2 ? side : -side); out.push({ x: x0 + sd * (14 + 9 * (k - 1)) * ps + (r() - 0.5) * 6 * ps, d: 0.82 + r() * 0.2 }); }
   return out;
 }
 // 葉1枚: 葉柄は根元からまっすぐ立ち上がって外へしなり、外側の葉ほど先が垂れる。小葉の扇は葉柄の向きに合わせ、少し奥行きをつける
@@ -8942,10 +9007,30 @@ function helLeaf(x, y, ang, len, n, lc, rr, opt){
   }
   return o + '</g>';
 }
+// 黒いポリポット（やわらかいビニールの育苗ポット。鉢の柄は使わない）
+function polySVG(cx, gy, s){
+  var w = 62 * s, d = 56 * s, b = 48 * s;
+  return '<ellipse cx="' + cx + '" cy="' + gy + '" rx="' + F(w - 3) + '" ry="' + F(7 * s) + '" fill="#3b2c20"/>' +
+    '<path d="M' + F(cx - w) + ' ' + F(gy - 3) + 'L' + F(cx + w) + ' ' + F(gy - 3) + 'Q' + F(cx + w - 2) + ' ' + F(gy + d * 0.5) + ' ' + F(cx + b) + ' ' + F(gy + d) + 'L' + F(cx - b) + ' ' + F(gy + d) + 'Q' + F(cx - w + 2) + ' ' + F(gy + d * 0.5) + ' ' + F(cx - w) + ' ' + F(gy - 3) + 'Z" fill="#232527" stroke="#111"/>' +
+    '<path d="M' + F(cx - w * 0.5) + ' ' + F(gy + 4) + 'q3 ' + F(d * 0.4) + ' 1 ' + F(d * 0.85) + 'M' + F(cx + w * 0.35) + ' ' + F(gy + 6) + 'q-3 ' + F(d * 0.4) + ' 0 ' + F(d * 0.8) + '" stroke="rgba(255,255,255,.12)" stroke-width="2" fill="none"/>' +
+    '<path d="M' + F(cx - w - 1) + ' ' + F(gy - 4) + 'L' + F(cx + w + 1) + ' ' + F(gy - 4) + '" stroke="#38393b" stroke-width="' + F(4 * s) + '" stroke-linecap="round"/>';
+}
+// 植え替え先を選ぶ小窓
+function hRepotPick(id){
+  var p = G.plants[id]; if (!p) return;
+  var old = document.getElementById('hrepotbox'); if (old) old.remove();
+  var ch = hRepotChoices(p), d = document.createElement('div');
+  d.id = 'hrepotbox'; d.className = 'modal';
+  d.innerHTML = '<div class="mbox" style="max-width:420px"><h3>🪴 「' + esc(p.name) + '」の植え替え</h3><p class="small">いまは ' + HPOT[p.potN].n + '。根の量にくらべて大きすぎる鉢は土が乾かず、しばらく育ちがゆっくりになります。ひと回りずつがおすすめです。</p>' +
+    ch.map(function(c, k){ return '<button data-act="hrepot" data-id="' + p.id + '" data-to="' + c.i + '" style="display:block;width:100%;margin:4px 0;text-align:left"' + (G.money < c.p ? ' disabled' : '') + '>' + c.n + '　' + yen(c.p) + '　<span class="small">芽' + HPOT[c.i].cap + 'まで' + (k === 0 ? '・おすすめ' : c.big ? '・大きすぎ' : '') + '</span></button>'; }).join('') +
+    '<button data-act="hrepotx" style="margin-top:8px">やめる</button></div>';
+  document.body.appendChild(d);
+  d.addEventListener('click', function(e){ if (e.target === d || e.target.closest('[data-act="hrepotx"]')) d.remove(); });
+}
 helPot = function(p, px){
   hc(p);
   var W = 260, H = 300, cx = 130, gy = 236, rr = mb(hs(p.id)), o = '', ph = phen(p), k = p.g.kind;
-  var dead = p.stage === 7, st = p.stage, mon = hMonth(G.week), Y = hSY(), ps = [0.8, 1, 1.18][p.potS || 0];
+  var dead = p.stage === 7, st = p.stage, mon = hMonth(G.week), Y = hSY(), ps = HPOT[p.potN || 0].s;
   var sc = st <= 2 ? 0.35 + p.gp / 10 * 0.25 : clamp(0.6 + p.gp / hMat(p) * 0.4, 0.6, 1);
   var lc = dead ? '#8d7f62' : p.health < 30 ? '#8f9a52' : p.health < 60 ? '#5d7f40' : (k === 'nc' ? '#7f9b86' : '#41703a');
   var fuiri = p.seen.indexOf('fuiri') >= 0, red = st >= 1 && st <= 3 && !p.blooms && p.bloomedAt == null && hPetioleRed(p);
@@ -8959,9 +9044,19 @@ helPot = function(p, px){
   if (st === 0) {
     for (var i = 0; i < 3; i++) g += '<ellipse cx="' + (cx - 14 + i * 12) + '" cy="' + (gy - 1) + '" rx="3.2" ry="2.2" fill="#2b1d14"/>';
     g += '<text x="' + cx + '" y="' + (gy - 20) + '" text-anchor="middle" font-size="13" fill="#7a6f5c">' + ((p.cold || 0) >= 4 ? '🌱…' : '❄ 冬待ち') + '</text>';
-  } else if (st === 1) {
-    var sx = cx + (mb(hs(p.id + 'crown'))() - 0.5) * 20;
-    g += '<path d="M' + F(sx) + ' ' + gy + 'L' + F(sx) + ' ' + (gy - 14) + '" stroke="' + (red ? '#9a4a3a' : '#6aa04a') + '" stroke-width="2"/>' + '<ellipse cx="' + F(sx - 7) + '" cy="' + (gy - 16) + '" rx="8" ry="4" fill="#5f9a45" transform="rotate(-20 ' + F(sx - 7) + ' ' + (gy - 16) + ')"/><ellipse cx="' + F(sx + 7) + '" cy="' + (gy - 16) + '" rx="8" ry="4" fill="#5f9a45" transform="rotate(20 ' + F(sx + 7) + ' ' + (gy - 16) + ')"/>';
+  } else if (st <= 2) {
+    // 芽生え: 種から出た胚軸の先に双葉。本葉は株元（1つだけ）から長い葉柄で1枚ずつ立ち上がり、最初は3つに分かれた小さな葉
+    var sx = cx + (mb(hs(p.id + 'crown'))() - 0.5) * 12, sg = '#6aa04a', hh = st === 1 ? 10 + p.gp * 4 : 16;
+    var cot = '<path d="M' + F(sx) + ' ' + gy + 'Q' + F(sx - 1.5) + ' ' + F(gy - hh * 0.5) + ' ' + F(sx) + ' ' + F(gy - hh) + '" stroke="' + (red ? '#9a4a3a' : sg) + '" stroke-width="2.2" fill="none"/>' +
+      [-1, 1].map(function(d){ var ex = sx + d * 8, ey = gy - hh - 3; return '<ellipse cx="' + F(ex) + '" cy="' + F(ey) + '" rx="8.5" ry="4.6" fill="' + (st === 2 && p.gp > 7 ? '#7a9a48' : '#62a04a') + '" stroke="#3f6e2e" stroke-width=".6" transform="rotate(' + (d * -22) + ' ' + F(ex) + ' ' + F(ey) + ')"/>'; }).join('');
+    if (st === 2) {
+      var nT = p.gp < 5 ? 1 : p.gp < 8 ? 2 : 3, rl = mb(hs(p.id + 'tl'));
+      for (var ti = 0; ti < nT; ti++) {
+        var ta = (ti === 0 ? 0.12 : ti === 1 ? -0.3 : 0.38) * (rl() < 0.5 ? 1 : -1), tl = (26 + p.gp * 3.2) * (ti === nT - 1 && nT > 1 ? 0.7 : 1);
+        g += helLeaf(sx, gy, ta, tl, ti === 0 && nT < 3 ? 3 : 5, ti === nT - 1 ? '#79a94f' : '#4f8a3e', rl, { len: 12 + p.gp * 1.4, w: 4.2 + p.gp * 0.3, ser: 0.8, spread: 30, stem: red ? '#9a4a3a' : '#5f8a3e', sw: 1.6, sag: 0.3 });
+      }
+    }
+    g += cot;
   } else if (k === 'argut' && st >= 3) {
     // 有茎種: 茎の数＝芽の数。株元を少しずつずらす
     var ns = clamp(p.buds || 1, 1, 6), rs = mb(hs(p.id + 'stem'));
@@ -8983,20 +9078,20 @@ helPot = function(p, px){
     // 古い葉: 冬は倒れて垂れる（古葉切りをすると消える）
     if (winter && !cutNow && !dead) cr.forEach(function(c, ci){ [-1, 1].forEach(function(sd){ leafAt(c.x, sd * (1.25 + rr() * 0.3), (70 + rr() * 35) * sc * c.d, 5, p.spot ? '#5e5a2c' : '#5f6d34', { len: 30 * sc, w: 6 * sc, ser: 1, edge: '#3d4320', stem: '#6b6a3a', sag: 2.2 }); }); });
     // 葉: 芽の数だけ。株元ごとに外へ開く
-    var nL = st === 2 ? 2 : cutNow ? cr.length : clamp(Math.round(3 + (p.buds || 1) * 1.2), 6, 14), LV = [];
+    var nL = cutNow ? cr.length : !p.blooms && hAgeY(p) < 3 ? clamp(Math.round(2 + hAgeY(p) * 1.6), 3, 6) : clamp(Math.round(2 + (p.buds || 1) * 1.3), 4, 16), LV = [];
     for (var j = 0; j < nL; j++) {
       // 葉ごとに長さ・角度・若さを変える（外側の古い葉は長く寝て、内側の若い葉は短く立つ）
       var c0 = cr[j % cr.length], ring = Math.floor(j / cr.length) % 3, side = (j % 2 ? 1 : -1);
       var a = side * (0.08 + ring * 0.24 + rr() * 0.18) + (c0.x - cx) / 160;
       var young = st > 2 && !cutNow && rr() < 0.3, lf = young ? 0.55 + rr() * 0.15 : 0.72 + rr() * 0.38 - Math.abs(a) * 0.12;
       if (young) a *= 0.5;
-      LV.push({ c: c0, a: a, len: (st === 2 ? 50 : cutNow ? 55 : 98) * sc * c0.d * lf, young: young, j: j });
+      LV.push({ c: c0, a: a, len: (cutNow ? 55 : 98) * sc * c0.d * lf, young: young, j: j });
     }
     LV.sort(function(u, v){ return v.len - u.len; });
     LV.forEach(function(L){
       var col = cutNow || L.young ? '#79a94f' : L.j % 2 ? lc : (dead ? lc : '#46763b');
       var o2 = k === 'nc' ? ncOpt : { len: opt.len * (L.young ? 0.75 : 1), w: opt.w, ser: opt.ser, marble: opt.marble, edge: opt.edge, stem: opt.stem, sag: L.young ? 0.3 : 1 };
-      leafAt(L.c.x, L.a, L.len, st === 2 ? 5 : (k === 'nc' ? 3 : L.young ? 5 : 7), col, o2);
+      leafAt(L.c.x, L.a, L.len, (!p.blooms && hAgeY(p) < 1.5 ? 5 : k === 'nc' ? 3 : L.young ? 5 : 7), col, o2);
     });
     // 花茎: 株元から上がり、咲きながら伸びる
     if (st >= 4 && st <= 6) {
@@ -9016,8 +9111,8 @@ helPot = function(p, px){
   // 根詰まり: 鉢底から根がはみ出す
   if (hRootBound(p) && !dead) [-20, 0, 18].forEach(function(dx){ var by = gy + 56 * ps, bx2 = cx + dx * ps; g += '<path d="M' + F(bx2) + ' ' + F(by) + 'q4 8 -2 14" stroke="#d9c8a0" stroke-width="2" fill="none"/>'; });
   // 株元（芽のかたまり）は描くが、横から見ているので鉢の縁の向こう側に隠れる（鉢より先に描く）
-  if (st >= 2 && !(k === 'argut' && st >= 3)) hCrowns(p, ps).forEach(function(c){ g += '<ellipse cx="' + F(c.x) + '" cy="' + (gy - 2) + '" rx="' + F(5 + (p.buds || 1) * 0.25) + '" ry="3" fill="#5b4430"/><path d="M' + F(c.x - 3) + ' ' + (gy - 3) + 'l1.5 -3M' + F(c.x + 1) + ' ' + (gy - 3) + 'l0 -3.5M' + F(c.x + 4) + ' ' + (gy - 3) + 'l-1 -3" stroke="' + (red ? '#9a4a3a' : '#7d9a4a') + '" stroke-width="1.4"/>'; });
-  o += g + potSVGs(cx, gy, ps, p) + fr;
+  if (st >= 3 && !(k === 'argut' && st >= 3)) hCrowns(p, ps).forEach(function(c){ g += '<ellipse cx="' + F(c.x) + '" cy="' + (gy - 2) + '" rx="' + F(5 + (p.buds || 1) * 0.25) + '" ry="3" fill="#5b4430"/><path d="M' + F(c.x - 3) + ' ' + (gy - 3) + 'l1.5 -3M' + F(c.x + 1) + ' ' + (gy - 3) + 'l0 -3.5M' + F(c.x + 4) + ' ' + (gy - 3) + 'l-1 -3" stroke="' + (red ? '#9a4a3a' : '#7d9a4a') + '" stroke-width="1.4"/>'; });
+  o += g + (HPOT[p.potN || 0].poly ? polySVG(cx, gy, ps) : potSVGs(cx, gy, ps, p)) + fr;
   if ((st === 5 || st === 6) && !dead) o += '<g transform="translate(196,58) scale(.29)"><circle r="104" fill="#fffdf7" stroke="#e2d8c2" stroke-width="4"/>' + helFlower(ph, { px: 216 }).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + '</g>';
   if (dead) o = '<g opacity=".7">' + o + '</g>';
   return '<svg class="pl" width="' + (px || 150) + '" viewBox="0 0 ' + W + ' ' + H + '">' + o + '</svg>';
@@ -9025,7 +9120,8 @@ helPot = function(p, px){
 document.addEventListener('click', function(e){
   var el = e.target.closest('[data-act]'); if (!el) return;
   var a = el.dataset.act, id = el.dataset.id, r;
-  if (a === 'hrepot') r = hRepot(id);
+  if (a === 'hrepotpick') { hRepotPick(id); return; }
+  if (a === 'hrepot') { r = hRepot(id, el.dataset.to); var bx = document.getElementById('hrepotbox'); if (bx) bx.remove(); }
   else if (a === 'hdiv') r = hDivide(id);
   else if (a === 'hleaf') r = hLeafCut(id);
   else if (a === 'hstem') r = hCutStems(id);
@@ -13450,7 +13546,7 @@ var TITLE_BG = null, TITLE_BG_TALL = null;
   ].join('\n');
   document.head.appendChild(st);
 })();
-var GAME_VER = 'v7.43';
+var GAME_VER = 'v7.44';
 function titleShow(){
   if (document.getElementById('title')) return;
   var tall = window.innerHeight > window.innerWidth;
