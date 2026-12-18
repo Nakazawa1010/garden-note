@@ -14211,6 +14211,247 @@ renderTown = function(){ return _renderTownQ2().replace(/依頼 \d+件/, '依頼
     '.q2past{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}.q2badge{font-size:12px;background:#eef3fb;border:1px solid #c9d6ea;border-radius:8px;padding:2px 6px;margin:4px 0}.q2lent{background:#eef3fb;border-radius:8px;padding:4px 6px;margin-top:4px}';
   document.head.appendChild(st);
 })();
+
+// ===== サナの帳面（2026-12-19 案A 第1〜2幕: 1〜5年目） =====
+// サナ自身のページ（季節・年の終わり・節目の出来事）と、母ミオラ（チセの娘、港町ベルナ住まい）からの手紙。
+// 読まなくても遊びは進む。人物設定書 https://claude.ai/artifact/Xn6wJZepKGQsGfSweKtyG8 ・草案 https://claude.ai/artifact/LJZAQtY2GkRaT3oSo7W4nK
+// 保存: G.sb = { pages:[{id,w,t,talk?,read}], letters:[{id,w,t,reply,read}], done:{id:週} }
+var SB_MOM = 'ミオラ', SB_TOWN = '港町ベルナ';
+if (typeof CAST !== 'undefined') CAST.mother = CAST.mother || { n: '母（' + SB_MOM + '）', ic: '✉️' };
+function sbW(y, m){ return 48 * (y - 1) + 4 * (m - 6); }   // y年目 m月1週 の週番号（1年目は6月から）
+function sbYear(w){ return Math.floor(((w == null ? G.week : w) + 20) / 48) + 1; }
+function sbInit(){
+  if (!G.sb) {
+    G.sb = { pages: [], letters: [], done: {} };
+    // 途中のセーブ: もう過ぎた分は、いまの庭の様子でまとめて書いておく（通知は1回だけ）
+    if (G.week > 3) { G.sb.back = true; sbTick(null, true); G.sb.back = false; }
+  }
+  return G.sb;
+}
+// ---- 庭の様子を言葉にする ----
+function sbRecent(n){ var w0 = G.week - (n || 48); return (G.album || []).filter(function(a){ return a.w > w0; }); }
+function sbTopSp(n){
+  var c = {}; sbRecent(n).forEach(function(a){ c[a.sp] = (c[a.sp] || 0) + 1; });
+  var k = Object.keys(c).sort(function(a, b){ return c[b] - c[a]; })[0];
+  return k ? spName(k) : '';
+}
+function sbBloomN(n){ return sbRecent(n).length; }
+function sbOwnCross(n){ return sbRecent(n).filter(function(a){ return a.mom && a.dad && a.mom !== a.dad && a.gen >= 2 && !/^こぼれ種/.test(a.name || ''); })[0] || null; }
+function sbFriendTop(){
+  if (typeof FR_KEYS === 'undefined') return '';
+  var k = FR_KEYS.filter(function(x){ return frMet(x); }).sort(function(a, b){ return frPt(b) - frPt(a); })[0];
+  return k && frPt(k) > 0 ? FRIENDS[k].n : '';
+}
+function sbStoryDone(sp){ return !!(G.story && G.story[sp] && G.story[sp].ph === 'done'); }
+function sbMet(k){ return typeof frMet === 'function' ? frMet(k) : false; }
+function sbWithered(){
+  return Object.values(G.plants || {}).filter(function(p){ return p.stage === 7 && !p.natural && !p.gift && (p.hist || []).some(function(h){ return /枯れてしまった/.test(h.t); }); })[0] || null;
+}
+function sbMutFound(){ var d = G.dex || {}; return Object.keys(d).some(function(sp){ return Object.keys((d[sp] || {}).mut || {}).length > 0; }); }
+
+// ---- サナのページ ----
+// at: 決まった週 / ok: 出来事 / y: この年より前には出さない / txt: 文（その時の庭で書く）
+var SB_PAGES = [
+  { id: 'p1', at: 2, txt: function(){ return 'おばあちゃんの帳面のうしろを、少しだけ借りることにした。\n庭の鉢を数えたら、思っていたよりずっと多かった。おばあちゃんの字で「朝のうちに水」と書いてあったから、そのとおりにした。\nまだ、おばあちゃんのまねばかり。でも、まねするのも楽しい。'; } },
+  { id: 's1', at: sbW(1, 9), txt: function(){ var t = sbTopSp(12), n = sbBloomN(12);
+      return '夏が終わった。' + (n ? 'この夏は ' + n + ' 回、花が咲くのを見た。' + (t ? 'いちばん多かったのは' + t + '。' : '') : 'この夏は、まだ一つも咲かせられなかった。') + '\n朝いちばんに庭へ出るのが、いつのまにか日課になっている。\nおばあちゃんも、毎朝この景色を見ていたのかな。'; } },
+  { id: 'a1', at: sbW(1, 12), txt: function(){ var f = sbFriendTop();
+      return '秋。庭が少しずつ静かになっていく。\n' + (f ? f + 'さんが、おばあちゃんの話をたくさんしてくれた。わたしの知らないおばあちゃんが、町じゅうにいる。' : '町の人たちが、会うたびにおばあちゃんの話をしてくれる。わたしの知らないおばあちゃんが、町じゅうにいる。') + '\n帳面のおばあちゃんの字を、少しずつ読めるようになってきた。'; } },
+  { id: 'w1', at: sbW(2, 3), txt: function(){
+      return '冬のあいだ、庭はほとんど眠っていた。\nそのぶん、おばあちゃんの帳面を最初から読みなおした。「蒼天と桃霞、色がにごる」「来年もう一度」。失敗も全部書いてある。\nおばあちゃんも、最初からうまかったわけじゃないんだ。ちょっとほっとした。'; } },
+  { id: 'sp2', at: sbW(2, 6), txt: function(){ var n = sbBloomN(48);
+      return 'この家に来て、一年がたった。\n' + (n ? 'この一年で咲かせた花は ' + n + ' 回。' : '') + 'おばあちゃんの庭を元に戻すつもりで、一年がんばってきた。\nでも、戻すって、どこまで戻せばいいんだろう。ふと、そう思った。'; } },
+  { id: 's2', at: sbW(2, 9), txt: function(){
+      return '夏。' + (sbMet('yoshida') ? 'ヨシュタさんは、わたしが朝の水やりを少し遅らせているのを見て「それは違う」と言った。\nなのに今朝、ヨシュタさんの家の前を通ったら、同じ時間に水をやっていた。……見なかったことにしておこう。' : '暑い日が続いた。朝と夕方、二回水をやる日もあった。\n鉢の並べ方を、少しだけ変えてみた。おばあちゃんの並べ方とは違うけれど、日の当たり方はこっちのほうがいい気がする。'); } },
+  { id: 'a2', at: sbW(2, 12), txt: function(){ var t = sbTopSp(48);
+      return '二度目の秋。' + (t ? '今年いちばんよく育てたのは' + t + 'だった。' : '') + '\nおばあちゃんの帳面と、わたしのページを並べてみた。わたしの字は、おばあちゃんより大きくて、まっすぐだ。\n同じ庭なのに、書いてあることが少しずつ違ってきている。'; } },
+  { id: 'w2', at: sbW(3, 3), txt: function(){
+      return '冬の終わり。雪の下で、もう芽の準備をしている株がある。\n' + (sbMet('kaede') ? 'カエラさんに「サナさんの庭は、チセさんの庭よりにぎやかね」と言われた。ほめられたのか、よく分からない。' : 'だれかに見せたいな、と思う花が増えてきた。') + '\n春が来るのが、待ち遠しい。'; } },
+  { id: 'y3', at: sbW(3, 12) + 3, txt: function(){ var o = sbOwnCross(48), n = sbBloomN(48);
+      return '三年目が終わる。' + (n ? '今年は ' + n + ' 回、花が咲いた。' : '') + '\n' + (o ? '「' + o.name + '」は、わたしがかけ合わせた花から生まれた子。おばあちゃんの帳面には、この子の名前はない。' : 'おばあちゃんの帳面に載っている花を、ひとつずつ咲かせてきた。') + '\nわたしは、おばあちゃんの続きをやっているのかな。それとも、何か別のことを始めているのかな。'; } },
+  { id: 'y4', at: sbW(4, 12) + 3, txt: function(){ var o = sbOwnCross(48);
+      return o ? '今年咲いた「' + o.name + '」は、おばあちゃんの帳面のどこにも載っていない色だった。\nうれしいのに、少しだけこわい。\nここはまだ、おばあちゃんの庭なのかな。それとも、もうわたしの庭なのかな。'
+        : '四年目が終わる。帳面のわたしのページも、ずいぶん増えた。\n読みかえすと、最初のころは「おばあちゃんは」ばかり書いている。最近は「わたしは」が増えてきた。\nそれがいいことなのか、まだ分からない。'; } },
+  { id: 'y5', at: sbW(5, 12) + 3, txt: function(){ var f = sbFriendTop();
+      return '五年目が終わる。\n' + (f ? f + 'さんに「将来はどうするの」と聞かれて、「まだ探しているところです」と答えた。' : '「将来はどうするの」と聞かれて、「まだ探しているところです」と答えた。') + '\nうそじゃない。でも、この庭のどこかに、その答えが埋まっている気がする。'; } },
+  // 節目の出来事
+  { id: 'e_wither', ok: function(){ return sbWithered(); }, txt: function(){ var p = sbWithered();
+      return '「' + (p ? p.name : 'あの株') + '」を枯らしてしまった。\n水が足りなかったのか、暑すぎたのか、寒すぎたのか。思いつくことを全部書いておく。\nあしたは、もう一度まく。'; } },
+  { id: 'e_cross', ok: function(){ return (G.packets || []).some(function(k){ return k.mom && k.dad && k.mom !== k.dad; }) || (G.stat && G.stat.asaCrossHarv); }, txt: function(){
+      return 'はじめて、花と花をかけ合わせて種をとった。\n小さな種袋に、親の名前をふたつ書いた。おばあちゃんの帳面と同じ書き方。\nどんな子が咲くのか、わたしにも分からない。それが、こんなにどきどきするなんて。'; } },
+  { id: 'e_mut', ok: sbMutFound, txt: function(){
+      return '変わり物を見つけた！\nどっちの親にもない姿。おばあちゃんの帳面をめくったら、同じように「見つけた！」と書いてあるページがあった。\nおばあちゃんも、このとき、きっとこんな顔をしていた。'; } },
+  { id: 'e_prize', ok: function(){ return (G.trophies || []).length > 0; }, txt: function(){ var t = G.trophies[0];
+      return '品評会で、はじめて賞をもらった。' + (t ? '（' + t.n + '）' : '') + '\n' + (sbMet('kaede') ? '会場で、カエラさんがものすごく悔しそうな顔をしていた。あとで「次は負けないわよ」と言われた。上品なカエラさんのあんな顔、はじめて見た。' : '手がふるえて、賞状を落としそうになった。') + '\n家に帰って、いちばん最初に帳面に書いた。'; } },
+  { id: 'e_story', ok: function(){ return Object.keys(STORIES).some(sbStoryDone); }, txt: function(){ var sp = Object.keys(STORIES).filter(sbStoryDone)[0], S = STORIES[sp], who = S && CAST[S.who];
+      return (who ? who.n.replace(/^.*の/, '') + 'さん' : '町の人') + 'との約束を、ひとつ果たせた。\nおばあちゃんが残していったものを、わたしが受けとって、また渡した。そんな気がする。\nおばあちゃんは、町じゅうにこういう約束を置いていったんだ。'; } },
+  { id: 'e_end', ok: function(){ return G.endings && Object.keys(G.endings).length > 0; }, txt: function(){
+      return 'おばあちゃんの帳面の白いページに、字が浮かんだ。\nおばあちゃんが書けなかった続きを、わたしが少しだけ書けたのかもしれない。\nでも、わたしのページは、まだ途中だ。'; } },
+  // 第2幕の場面（会話つき）
+  { id: 't_yoshi', y: 3, ok: function(){ return sbStoryDone('asa'); }, txt: function(){
+      return 'ヨシュタさんに、思っていたことを言ってしまった。\n「おばあちゃんの青と同じじゃなくていいと思うんです」。\nヨシュタさんは怒らなかった。お茶を、もう一杯いれてくれた。'; },
+    talk: [['yoshida', 'サナちゃん、この前の青はよかったな。もう少しで、チセさんの青そのものだ。'], ['sana', '……ヨシュタさん。わたし、おばあちゃんの青と、同じじゃなくていいと思うんです。'], ['yoshida', '…………。'], ['sana', 'ごめんなさい。でも、わたしの庭で咲いた花だから、わたしの青でいたいなって。'], ['yoshida', '……ふん。チセさんも、昔わしに同じことを言いおった。「あなたの青と同じじゃつまらないわ」とな。'], ['yoshida', 'ほれ、茶が冷める。もう一杯飲んでいけ。']] },
+  { id: 't_kaede', y: 3, ok: function(){ return sbMet('kaede') && G.story && G.story.hel && (G.story.hel.ch >= 2 || G.story.hel.ph === 'done'); }, txt: function(){
+      return 'カエラさんに、おばあちゃんの帳面の話をしていたら、「思い出より、今咲いている花を見なさい」と言われた。\nカエラさんは、昔の手紙も日記も、ぜんぶ捨ててしまう人らしい。\nわたしにはまだ、そこまではできない。でも、今咲いている花は、ちゃんと見ていようと思う。'; },
+    talk: [['sana', 'おばあちゃんの帳面、まだ読んでいないページがあるんです。読むたびに、おばあちゃんならどうしたかなって考えちゃって。'], ['kaede', 'ふうん。……サナさん、そこの鉢、今朝咲いたばかりでしょう。'], ['sana', 'え？ あ、はい。'], ['kaede', '思い出より、今咲いている花を見なさい。チセさんの帳面は逃げないけれど、その花は三日で散るわ。'], ['kaede', 'わたしはね、昔の手紙も日記も、ぜんぶ捨ててしまうの。そうしないと、つい後ろばかり見てしまうから。'], ['sana', '……わたしは、捨てられないかもしれません。でも、今日の花はちゃんと見ます。'], ['kaede', 'ええ、それで十分よ。']] }
+];
+// ---- 母からの手紙（春4月・秋10月、1年目だけ引っ越しの週） ----
+var SB_LETTERS = [
+  { id: 'l0', at: 3, t: 'サナへ\n引っ越しは片づいた？ あの家は冬になると隙間風がひどいから、毛布を一枚多く出しておきなさい。\n庭のことは、無理をしなくていいのよ。あの人の花は、あの人のものだったんだから。\n困ったら、いつでも帰っていらっしゃい。\n' + SB_MOM },
+  { id: 'l1', at: sbW(1, 10), t: 'サナへ\nそっちは、もう朝晩が冷えるでしょう。風邪をひかないように。\n町の人たちには、よくしてもらっている？ あの町の人は、みんなおせっかいだから。\nこっちは相変わらずよ。港の市場で、あなたの好きだった干し杏を見かけたわ。' },
+  { id: 'l2', at: sbW(2, 4), t: 'サナへ\n一年近くたつのね。あなたがあの家で暮らしているなんて、まだ不思議な気がする。\nわたしはあの家で育ったけれど、庭のことはほとんど何も知らないの。知ろうとしなかった、が正しいかしら。\n帰ってくる気になったら、いつでも言いなさい。部屋はそのままにしてあるから。' },
+  { id: 'l3', at: sbW(2, 10), t: 'サナへ\nこの前の手紙、読んだわ。毎朝庭に出ているのね。\nあの人も毎朝、わたしが起きる前から庭にいた。小さいころは、それがちょっとさびしかったの。\n……つまらない話ね。体には気をつけて。' },
+  { id: 'l4', at: sbW(3, 4), t: 'サナへ\n町の人の名前が、手紙に増えてきたわね。ヨシュタさんはまだ元気なのね。昔、わたしにも朝顔の種をくれようとして、受けとらなかったことがあるの。\nあの町のことを、あなたの手紙で知るなんて、変な感じ。\n無理だけは、しないように。' },
+  { id: 'l5', at: sbW(3, 10), t: 'サナへ\n秋祭りの季節ね。わたしが子どものころは、あの人は祭りの日も鉢の世話をしていて、一緒に回ってくれたことは一度もなかった。\nあなたは、ちゃんとお祭りに行きなさいね。花は、一日くらい待ってくれるでしょう。' },
+  { id: 'l6', at: sbW(4, 4), t: 'サナへ\nあなたの書く庭は、母さんの庭と少し違うのね。\nあの人の庭は、いつも何かを待っているみたいだった。あなたの庭の話は、なんだか、毎日が楽しそう。\n……「母さん」なんて書いたの、何年ぶりかしら。' },
+  { id: 'l7', at: sbW(4, 10), t: 'サナへ\n押入れを片づけていたら、子どものころの絵日記が出てきたの。一枚だけ、あの庭の朝顔を描いたページがあったわ。\n嫌いだったわけじゃないのね、きっと。ただ、母さんの一番が花だったのが、くやしかったんだと思う。\nあなたには、こんなこと言うつもりじゃなかったのに。' },
+  { id: 'l8', at: sbW(5, 4), t: 'サナへ\nあなたがあの家に行って、もうすぐ五年。最初は一年もたないと思っていたのよ。ごめんなさいね。\n手紙のたびに、庭の花の名前を覚えてしまった。' + SB_TOWN + 'の花屋で、つい足が止まるの。\n今年は、少しだけ鉢植えを買ってみようかしら。' },
+  { id: 'l9', at: sbW(5, 10), t: 'サナへ\n買った鉢植え、ひとつ枯らしてしまったわ。母さんは、どうしてあんなにたくさん咲かせられたのかしら。\nあなたは、将来どうするの、なんて聞くつもりはないの。わたしも、あなたの年のころは何も決まっていなかったから。\nいつか、あなたの庭を見に行ってもいいかしら。まだ、約束はできないけれど。' }
+];
+// 返事に添えたもの → 次の手紙の書き出し
+var SB_REPLY = [
+  { k: 'press', n: '押し花', ic: '🌸' },
+  { k: 'seed', n: '種袋', ic: '🫘' },
+  { k: 'sketch', n: '庭のスケッチ', ic: '✏️' },
+  { k: 'none', n: '何も添えない', ic: '✉️' }
+];
+var SB_REACT = {
+  press: ['押し花をありがとう。あなたが育てたの？ 栞にして、本にはさんでおくわ。', '押し花、また届いたわね。机の引き出しが、だんだん花畑みたいになってきた。', '押し花をありがとう。子どものころ、母さんの帳面にはさまっていた押し花を、こっそり抜いて叱られたことがあるわ。'],
+  seed: ['種なんて送られても、わたしには育てられないわよ。……一応、窓辺に置いてあるけれど。', '前にもらった種、ためしにまいてみたら芽が出たの。それだけ。', '種をありがとう。袋の字が、あなたの字なのに、なんだか母さんの字に似てきたわね。'],
+  sketch: ['庭のスケッチ、見たわ。あの家の庭、こんなに鉢があったかしら。', 'スケッチの右の隅の鉢、わたしが小さいころからある鉢よ。まだ使っているのね。', 'スケッチをありがとう。あなたの描く庭は、ずいぶん明るいのね。'],
+  none: ['', '', '']
+};
+function sbLetterText(L, i){
+  var s = sbInit(), prev = s.letters.length ? s.letters[s.letters.length - 1] : null, r = prev && prev.reply;
+  var head = r && SB_REACT[r] ? SB_REACT[r][i % 3] : '';
+  if (!head) return L.t;
+  var lines = L.t.split('\n'); lines.splice(1, 0, head);
+  return lines.join('\n');
+}
+// 毎週: 決まった週・出来事でページや手紙を足す
+function sbTick(notes, quiet){
+  var s = G.sb; if (!s) return;
+  var y = sbYear(), np = 0, nl = 0;
+  SB_PAGES.forEach(function(P){
+    if (s.done[P.id] != null) return;
+    if (P.y && y < P.y) return;
+    var due = P.at != null ? G.week >= P.at : (function(){ try { return !!P.ok(); } catch (e) { return false; } })();
+    if (!due) return;
+    // 過ぎた分をまとめて書くとき、会話つきの場面は読まれるまで待つ
+    s.done[P.id] = G.week;
+    s.pages.push({ id: P.id, w: G.week, t: P.txt(), talk: !!P.talk, read: false });
+    np++;
+  });
+  SB_LETTERS.forEach(function(L, i){
+    if (s.done[L.id] != null || G.week < L.at) return;
+    s.done[L.id] = G.week;
+    // まとめて届くときは、前の手紙は返事なしで読んだことにする
+    s.letters.forEach(function(x){ if (!x.read && quiet) { x.read = true; x.reply = x.reply || 'none'; } });
+    s.letters.push({ id: L.id, w: G.week, t: sbLetterText(L, i), reply: null, read: false });
+    nl++;
+  });
+  if (notes && np) notes.push('📔 サナが帳面に書いた（家の「サナのページ」）');
+  if (notes && nl) notes.push('✉️ 母（' + SB_MOM + '）から手紙が届いた');
+  if (quiet && (np || nl) && G.log) G.log.unshift({ w: G.week, t: '📔 サナのページと母の手紙が、帳面に読めるようになった' });
+}
+function sbUnread(){ var s = G.sb; if (!s) return 0; return s.pages.filter(function(p){ return !p.read; }).length + s.letters.filter(function(l){ return !l.read || !l.reply; }).length; }
+function sbRead(kind, id){ var s = sbInit(), L = kind === 'l' ? s.letters : s.pages, x = L.find(function(q){ return q.id === id; }); if (x) x.read = true; return x; }
+function sbReply(id, k){ var s = sbInit(), x = s.letters.find(function(q){ return q.id === id; }); if (!x || x.reply) return null; x.reply = k; x.read = true; G.stat.sbReply = (G.stat.sbReply || 0) + 1; return x; }
+function sbPageDef(id){ return SB_PAGES.find(function(P){ return P.id === id; }); }
+var _qtSB = questTick; questTick = function(notes){ _qtSB(notes); if (G.sb) sbTick(notes); else sbInit(); };
+
+// ===== サナの帳面の画面: サナのページ・母の手紙・窓辺のサナの鉢 =====
+// サナの鉢（G.sanaPot 0〜5）: 会話では触れず、絵だけ。花の姿は淡い金色に緑のふち
+function sanaPotSVG(sz){
+  var n = Math.max(0, Math.min(5, G.sanaPot || 0)), o = '<svg viewBox="0 0 80 90" width="' + (sz || 64) + '" height="' + Math.round((sz || 64) * 1.125) + '" class="sbpot" aria-label="窓辺の鉢">';
+  o += '<rect x="2" y="2" width="76" height="62" rx="4" fill="#dfeef6" stroke="#b9cbd6"/><line x1="40" y1="2" x2="40" y2="64" stroke="#b9cbd6"/><line x1="2" y1="33" x2="78" y2="33" stroke="#b9cbd6"/>';
+  o += '<rect x="0" y="64" width="80" height="6" fill="#c9a77a"/>';
+  var st = 'stroke="#4f8a3c" stroke-width="2" fill="none" stroke-linecap="round"';
+  if (n >= 1) o += '<path d="M40 62 C40 54 40 48 40 ' + (n >= 3 ? 30 : n >= 2 ? 42 : 50) + '" ' + st + '/>';
+  if (n >= 1) o += '<path d="M40 56 C35 52 32 53 30 55 C34 57 37 57 40 56Z M40 56 C45 52 48 53 50 55 C46 57 43 57 40 56Z" fill="#6fa955"/>';
+  if (n >= 2) o += '<path d="M40 48 C33 43 29 45 27 48 C32 50 36 50 40 48Z M40 46 C47 41 51 43 53 46 C48 48 44 48 40 46Z" fill="#5f9a48"/>';
+  if (n === 3) o += '<ellipse cx="40" cy="28" rx="3.5" ry="5" fill="#8fbf6a"/>';
+  if (n === 4) o += '<ellipse cx="40" cy="27" rx="5" ry="7" fill="#e9d48a" stroke="#7fb05e" stroke-width="1.5"/>';
+  if (n >= 5) { for (var i = 0; i < 5; i++) { var a = i * 72 - 90, x = 40 + Math.cos(a * Math.PI / 180) * 7, y = 27 + Math.sin(a * Math.PI / 180) * 7; o += '<ellipse cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" rx="6" ry="4.5" transform="rotate(' + (a + 90) + ' ' + x.toFixed(1) + ' ' + y.toFixed(1) + ')" fill="#f1dc8e" stroke="#7fb05e" stroke-width="1.4"/>'; } o += '<circle cx="40" cy="27" r="3" fill="#d8b44a"/>'; }
+  o += '<path d="M28 64 L30 86 L50 86 L52 64Z" fill="#b8734a"/><rect x="26" y="61" width="28" height="5" rx="1.5" fill="#a0603c"/>';
+  o += '<rect x="33" y="72" width="14" height="7" rx="1" fill="#f6efd9"/>';
+  return o + '</svg>';
+}
+UI.sbTab = UI.sbTab || 'p';
+function sbShow(tab){
+  sbInit(); if (tab) UI.sbTab = tab;
+  var s = G.sb, T = UI.sbTab, nP = s.pages.filter(function(p){ return !p.read; }).length, nL = s.letters.filter(function(l){ return !l.read || !l.reply; }).length;
+  var o = '<h3>📔 サナのページ</h3><div class="sbhead">' + sanaPotSVG(56) + '<div class="small">おばあちゃんの帳面のうしろに、サナが書き足しているページと、母（' + SB_MOM + '）からの手紙。読まなくても、庭の暮らしはそのまま続きます。</div></div>';
+  o += '<div class="sbtabs"><button data-act="sbtab" data-v="p" class="' + (T === 'p' ? 'on' : '') + '">📝 サナのページ' + bdg(nP) + '</button><button data-act="sbtab" data-v="l" class="' + (T === 'l' ? 'on' : '') + '">✉️ 母の手紙' + bdg(nL) + '</button><button data-act="note">📔 チセの帳面</button></div>';
+  if (T === 'p') {
+    if (!s.pages.length) o += '<p class="small">まだ白いページ。季節の終わりや、何か節目があったときに、サナが書き足します。</p>';
+    s.pages.slice().reverse().forEach(function(p){
+      o += '<div class="npage seen sbp"><div class="nh"><b>' + weekLabel(p.w) + '</b>' + (p.read ? '' : ' <span class="tag">新しい</span>') + '</div>';
+      if (!p.read) o += '<button class="pri" data-act="sbread" data-v="' + p.id + '">' + (p.talk ? '読む（場面つき）' : '読む') + '</button>';
+      else o += '<div class="nhand">' + esc(p.t).replace(/\n/g, '<br>') + '</div>' + (p.talk ? '<button data-act="sbtalk" data-v="' + p.id + '">場面を見なおす</button>' : '');
+      o += '</div>';
+    });
+  } else {
+    if (!s.letters.length) o += '<p class="small">まだ手紙は届いていません。</p>';
+    s.letters.slice().reverse().forEach(function(l){
+      o += '<div class="npage seen sbl"><div class="nh"><b>✉️ ' + weekLabel(l.w) + '</b>' + (l.read ? '' : ' <span class="tag">新しい</span>') + '</div>';
+      if (!l.read) o += '<button class="pri" data-act="sbletter" data-v="' + l.id + '">封を開ける</button>';
+      else {
+        o += '<div class="nhand sbmom">' + esc(l.t).replace(/\n/g, '<br>') + '</div>';
+        if (!l.reply) o += '<div class="small">返事に添えるもの:</div><div class="sbrep">' + SB_REPLY.map(function(r){ return '<button data-act="sbreply" data-v="' + l.id + '" data-k="' + r.k + '">' + r.ic + ' ' + r.n + '</button>'; }).join('') + '</div>';
+        else { var R = SB_REPLY.find(function(r){ return r.k === l.reply; }); o += '<div class="small">返事を出した' + (R && R.k !== 'none' ? '（' + R.ic + ' ' + R.n + 'を添えて）' : '') + '</div>'; }
+      }
+      o += '</div>';
+    });
+  }
+  openModal(o);
+}
+function sbPlayTalk(id, then){
+  var P = sbPageDef(id); if (!P || !P.talk) { then(); return; }
+  playTalk('サナのページ', P.talk, then, 'ページを読む');
+}
+document.addEventListener('click', function(e){
+  var el = e.target.closest('[data-act]'); if (!el) return;
+  var a = el.dataset.act, v = el.dataset.v;
+  if (a === 'sanabook') { e.stopPropagation(); sbShow(); return; }
+  if (a === 'sbtab') { e.stopPropagation(); sbShow(v); return; }
+  if (a === 'sbread') { e.stopPropagation(); var p = (G.sb.pages || []).find(function(q){ return q.id === v; }); if (!p) return; var go = function(){ sbRead('p', v); save(); sbShow('p'); }; if (p.talk) sbPlayTalk(v, go); else go(); return; }
+  if (a === 'sbtalk') { e.stopPropagation(); sbPlayTalk(v, function(){ sbShow('p'); }); return; }
+  if (a === 'sbletter') { e.stopPropagation(); sbRead('l', v); save(); sbShow('l'); return; }
+  if (a === 'sbreply') { e.stopPropagation(); var r = sbReply(v, el.dataset.k); if (r) { var R = SB_REPLY.find(function(x){ return x.k === r.reply; }); G.log.unshift({ w: G.week, t: '✉️ 母に返事を出した' + (R.k !== 'none' ? '（' + R.n + 'を添えて）' : '') }); save(); } sbShow('l'); return; }
+}, true);
+// 家（PC）に「サナのページ」と窓辺の鉢
+if (typeof showRec === 'function') {
+  var _showRecSB = showRec;
+  showRec = function(keep){
+    _showRecSB.apply(this, arguments);
+    try {
+      sbInit();
+      var g = document.querySelector('#vrec .rcg'); if (!g || g.querySelector('[data-act=sanabook]')) return;
+      var b = document.createElement('button'); b.className = 'rci'; b.dataset.act = 'sanabook';
+      b.innerHTML = '<span class="ic l em">📝</span><b>サナのページ</b><span class="small">サナの帳面と母の手紙</span>' + bdg(sbUnread());
+      var note = g.querySelector('[data-act=note]'); if (note && note.nextSibling) g.insertBefore(b, note.nextSibling); else g.appendChild(b);
+      var w = document.createElement('div'); w.className = 'sbwin'; w.innerHTML = sanaPotSVG(48) + '<span class="small">窓辺の鉢</span>';
+      g.parentNode.insertBefore(w, g);
+    } catch (e) {}
+  };
+}
+// チセの帳面（スマホの「帳面」からも）からサナのページへ
+var _showNoteSB = showNote;
+showNote = function(){
+  _showNoteSB.apply(this, arguments);
+  try {
+    sbInit(); var h = document.querySelector('#mbox h3'); if (!h) return;
+    var d = document.createElement('div'); d.className = 'sbtabs';
+    d.innerHTML = '<button class="on">📔 チセの帳面</button><button data-act="sanabook">📝 サナのページと手紙' + bdg(sbUnread()) + '</button>';
+    h.parentNode.insertBefore(d, h.nextSibling);
+  } catch (e) {}
+};
+(function(){
+  var st = document.createElement('style');
+  st.textContent = '.sbhead{display:flex;gap:10px;align-items:center;margin:4px 0 8px}.sbtabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.sbtabs button.on{background:#e8f1dc;border-color:#8fb172;font-weight:700}.sbrep{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.sbmom{font-family:inherit}.sbwin{display:flex;align-items:center;gap:6px;margin:0 0 6px}.sbpot{flex:none}';
+  document.head.appendChild(st);
+})();
 </script>
 <script>
 // ホーム画面版: オフラインで起動できるようにする＋セーブを消されにくくする
