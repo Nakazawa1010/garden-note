@@ -13548,7 +13548,7 @@ var TITLE_BG = null, TITLE_BG_TALL = null;
   ].join('\n');
   document.head.appendChild(st);
 })();
-var GAME_VER = 'v7.46.2';
+var GAME_VER = 'v7.46.3';
 function titleShow(){
   if (document.getElementById('title')) return;
   var tall = window.innerHeight > window.innerWidth;
@@ -14505,7 +14505,7 @@ TALK_IMG.yoshida = 'data:image/webp;base64,UklGRsTjAABXRUJQVlA4WAoAAAAQAAAAsQEAy
 // ・話している人は明るく、聞いている人は少し暗く。せりふが変わると話す人が小さく跳ねる。ふだんはゆっくり息をする。
 // ・せりふの気持ち（sanaMood と同じ見分け方）で、頭の上に ！・♪・💦・… を出し、動きも変える。
 // ・文字は1文字ずつ出る。押す・Space・Enter で、出ている途中なら全部出し、出きっていれば次へ。
-// ・Hub版 v7.46.1: 最後のせりふの印を .last → .tklast に（Hub の head.html の .last{white-space:nowrap;overflow:hidden…} が当たって名札が切れていた）。最後の「閉じる」は文字の下に置く（重なっていた）。
+// ・Hub版 v7.46.1: 最後のせりふの印を .last → .tklast に（Hub の head.html の .last{white-space:nowrap;overflow:hidden…} が当たって名札が切れていた）。最後の「閉じる」は文字の下に置く（重なっていた）。v7.46.3: ボタンの場所は文字を出している間から空けておく（出た瞬間に枠が広がっていた）。
 // ・Hub版 v7.46.2（ご主人「スマホで顔が見切れるのはNG」→案C）: スマホでは立ち絵を文字の枠の上に乗せ（--tkboxh＝枠の高さ、ResizeObserver で追う）、幅72%で左右に少しだけ寄せる。顔は画面の中・枠の上に収まる。
 // ・語り（話す人なし）は立ち絵を暗くして、枠を語りの色にする。
 (function(){
@@ -14569,7 +14569,7 @@ TALK_IMG.yoshida = 'data:image/webp;base64,UklGRsTjAABXRUJQVlA4WAoAAAAQAAAAsQEAy
     '.tkbox.done .tkarrow{opacity:1}',
     '@keyframes tkarr{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}',
     '.tkend{position:absolute;right:16px;bottom:10px;display:none}',
-    '.tkbox.done.tklast .tkend{display:flex;justify-content:flex-end;position:static;margin-top:6px}.tkbox.done.tklast .tkarrow{display:none}',
+    '.tkbox.tklast .tkend{display:flex;justify-content:flex-end;position:static;margin-top:6px;visibility:hidden}.tkbox.done.tklast .tkend{visibility:visible}.tkbox.done.tklast .tkarrow{display:none}',
     '.tkend button{font-size:14px;padding:6px 16px}',
     '@media (max-width:760px){.tkfig{bottom:calc(var(--tkboxh,150px) - 10px);height:auto;width:72%;max-height:calc(100% - var(--tkboxh,150px) - 60px)}.tkfig.L{left:-16%}.tkfig.R{right:-16%}.tkfig img.full{width:100%;height:auto;max-height:calc(100vh - var(--tkboxh,150px) - 60px);object-fit:contain;object-position:50% 100%}.tkfig .tkin,.tkfig .tkm{height:auto}.tkfig.L .frame,.tkfig.R .frame{margin:0 auto 16px;width:120px;font-size:60px}.tktext{font-size:15.5px}.tkbox{min-height:118px;padding:16px 16px 12px}.tks .tkt{font-size:12px;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}',
     '@media (prefers-reduced-motion:reduce){.tkfig .tkin,.tkfig .tkm,.tkfig.enter,.tkemo,.tkarrow{animation:none!important}}'
@@ -14651,7 +14651,7 @@ function tkRender(){
   // 枠の高さ（文字が全部出たときの高さ）を先に測って、立ち絵が枠の上に乗るようにする
   var el = document.querySelector('#mbox .tktext'), box = document.querySelector('#mbox .tkbox');
   if (el && box) {
-    el.textContent = el.dataset.full || ''; box.classList.add('done'); tkBoxH(); box.classList.remove('done'); el.textContent = '';
+    el.textContent = el.dataset.full || ''; box.classList.add('done'); el.style.minHeight = el.offsetHeight + 'px'; tkBoxH(); box.classList.remove('done'); el.textContent = '';  /* 長いせりふでも文字送りの途中で枠が伸びない */
     try { if (_tkRO) _tkRO.disconnect(); _tkRO = new ResizeObserver(tkBoxH); _tkRO.observe(box); } catch (e) {}
   }
   tkType();
