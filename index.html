@@ -8394,7 +8394,7 @@ function silhouette(px){ return '<svg width="' + px + '" height="' + px + '" vie
 
 // ---- 帳面（右の欄） ----
 function renderBook(){
-  var nm = { asa: 'アサガオ', hel: 'クリスマスローズ', bb: 'ブルーベリー', tl: 'チューリップ', pz: 'パンジー', aj: 'アジサイ', hm: 'ヒマワリ' };
+  var nm = { asa: 'アサガオ', hel: 'クリスマスローズ', bb: 'ブルーベリー', tl: 'チューリップ', pz: 'パンジー', aj: 'アジサイ', hm: 'ヒマワリ', rs: 'バラ', kk: '菊', cm: 'ツバキ' };
   return '図鑑 ' + ['asa', 'hel', 'bb', 'tl', 'pz', 'aj', 'hm', 'rs', 'kk', 'cm'].filter(isUn).map(function(sp){ var c = dexCount(sp); return nm[sp] + ' ' + c.got + '/' + c.all; }).join('・') + '<br>今年は「' + yearTrend(seasonYear(G.week)).n + '」';
 }
 
@@ -13236,8 +13236,9 @@ var RARITY_DEF = {
   3: { n: '稀', s: '★★★', rate: 0.4 / 3.5, w: 1.5 },
   4: { n: '幻', s: '✦', rate: 1, w: 3.0 }
 };
-function mutRar(k){ return RARITY_DEF[MUT_RARITY[k] || 2]; }
-function rarStar(k){ var r = mutRar(k); return r ? '<span class="rar r' + (MUT_RARITY[k] || 2) + '" title="レア度: ' + r.n + '">' + r.s + '</span>' : ''; }
+// v7.45.1 起動直後の描画（ui.js の render）はこのファイルより先に走るので、まだ表がなければ何も出さない
+function mutRar(k){ if (typeof MUT_RARITY === 'undefined' || typeof RARITY_DEF === 'undefined' || !MUT_RARITY || !RARITY_DEF) return null; return RARITY_DEF[MUT_RARITY[k] || 2]; }
+function rarStar(k){ var r = mutRar(k); return r ? '<span class="rar r' + ((MUT_RARITY || {})[k] || 2) + '" title="レア度: ' + r.n + '">' + r.s + '</span>' : ''; }
 (function(){ var st = document.createElement('style'); st.textContent = '.rar{font-size:11px;margin-left:3px;letter-spacing:-1px;color:#b08a2e}.rar.r1{color:#9a9a9a}.rar.r3{color:#c0642a}.rar.r4{color:#7a5ac8}'; document.head.appendChild(st); })();
 // 不利な変異は売値を少し下げる
 function mutPriceW(k){ return MUTS[k] && MUTS[k].t === '不利' ? -0.1 : mutRar(k).w; }
@@ -13546,7 +13547,7 @@ var TITLE_BG = null, TITLE_BG_TALL = null;
   ].join('\n');
   document.head.appendChild(st);
 })();
-var GAME_VER = 'v7.44';
+var GAME_VER = 'v7.45.1';
 function titleShow(){
   if (document.getElementById('title')) return;
   var tall = window.innerHeight > window.innerWidth;
@@ -14339,7 +14340,7 @@ function sbTick(notes, quiet){
     if (!due) return;
     // 過ぎた分をまとめて書くとき、会話つきの場面は読まれるまで待つ
     s.done[P.id] = G.week;
-    s.pages.push({ id: P.id, w: G.week, t: P.txt(), talk: !!P.talk, read: false });
+    s.pages.push({ id: P.id, w: quiet && P.at != null ? P.at : G.week, t: P.txt(), talk: !!P.talk, read: false });
     np++;
   });
   SB_LETTERS.forEach(function(L, i){
@@ -14347,9 +14348,10 @@ function sbTick(notes, quiet){
     s.done[L.id] = G.week;
     // まとめて届くときは、前の手紙は返事なしで読んだことにする
     s.letters.forEach(function(x){ if (!x.read && quiet) { x.read = true; x.reply = x.reply || 'none'; } });
-    s.letters.push({ id: L.id, w: G.week, t: sbLetterText(L, i), reply: null, read: false });
+    s.letters.push({ id: L.id, w: quiet ? L.at : G.week, t: sbLetterText(L, i), reply: null, read: false });
     nl++;
   });
+  s.pages.sort(function(a, b){ return a.w - b.w; }); s.letters.sort(function(a, b){ return a.w - b.w; });
   if (notes && np) notes.push('📔 サナが帳面に書いた（家の「サナのページ」）');
   if (notes && nl) notes.push('✉️ 母（' + SB_MOM + '）から手紙が届いた');
   if (quiet && (np || nl) && G.log) G.log.unshift({ w: G.week, t: '📔 サナのページと母の手紙が、帳面に読めるようになった' });
