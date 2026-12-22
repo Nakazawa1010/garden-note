@@ -13548,7 +13548,7 @@ var TITLE_BG = null, TITLE_BG_TALL = null;
   ].join('\n');
   document.head.appendChild(st);
 })();
-var GAME_VER = 'v7.46.3';
+var GAME_VER = 'v7.47';
 function titleShow(){
   if (document.getElementById('title')) return;
   var tall = window.innerHeight > window.innerWidth;
@@ -14221,6 +14221,7 @@ renderTown = function(){ return _renderTownQ2().replace(/依頼 \d+件/, '依頼
 var SB_MOM = 'ミオラ', SB_TOWN = '港町ベルナ';
 if (typeof CAST !== 'undefined') CAST.mother = CAST.mother || { n: '母（' + SB_MOM + '）', ic: '✉️' };
 function sbW(y, m){ return 48 * (y - 1) + 4 * (m - 6); }   // y年目 m月1週 の週番号（1年目は6月から）
+function sbMon(w){ var x = w == null ? G.week : w; return (Math.floor(x / 4) % 12 + 5) % 12 + 1; }
 function sbYear(w){ return Math.floor(((w == null ? G.week : w) + 20) / 48) + 1; }
 function sbInit(){
   if (!G.sb) {
@@ -14284,18 +14285,37 @@ var SB_PAGES = [
   { id: 'e_mut', ok: sbMutFound, txt: function(){
       return '変わり物を見つけた！\nどっちの親にもない姿。おばあちゃんの帳面をめくったら、同じように「見つけた！」と書いてあるページがあった。\nおばあちゃんも、このとき、きっとこんな顔をしていた。'; } },
   { id: 'e_prize', ok: function(){ return (G.trophies || []).length > 0; }, txt: function(){ var t = G.trophies[0];
-      return '品評会で、はじめて賞をもらった。' + (t ? '（' + t.n + '）' : '') + '\n' + (sbMet('kaede') ? '会場で、カエラさんがものすごく悔しそうな顔をしていた。あとで「次は負けないわよ」と言われた。上品なカエラさんのあんな顔、はじめて見た。' : '手がふるえて、賞状を落としそうになった。') + '\n家に帰って、いちばん最初に帳面に書いた。'; } },
+      return '品評会で、はじめて賞をもらった。' + (t ? '（' + t.n + '）' : '') + '\n' + '手がふるえて、賞状を落としそうになった。' + '\n家に帰って、いちばん最初に帳面に書いた。'; } },
   { id: 'e_story', ok: function(){ return Object.keys(STORIES).some(sbStoryDone); }, txt: function(){ var sp = Object.keys(STORIES).filter(sbStoryDone)[0], S = STORIES[sp], who = S && CAST[S.who];
       return (who ? who.n.replace(/^.*の/, '') + 'さん' : '町の人') + 'との約束を、ひとつ果たせた。\nおばあちゃんが残していったものを、わたしが受けとって、また渡した。そんな気がする。\nおばあちゃんは、町じゅうにこういう約束を置いていったんだ。'; } },
   { id: 'e_end', ok: function(){ return G.endings && Object.keys(G.endings).length > 0; }, txt: function(){
       return 'おばあちゃんの帳面の白いページに、字が浮かんだ。\nおばあちゃんが書けなかった続きを、わたしが少しだけ書けたのかもしれない。\nでも、わたしのページは、まだ途中だ。'; } },
   // 第2幕の場面（会話つき）
-  { id: 't_yoshi', y: 3, ok: function(){ return sbStoryDone('asa'); }, txt: function(){
+  // ---- 起承転結の流れ（ご主人 2026-12-22「ワンシーンは日常用。物語の場面は流れにする」）----
+  // ヨシュタ「ふたりの青」: 起 y_1 → 承 t_yoshi → 転 y_3 → 結 y_4
+  { id: 'y_1', y: 2, months: [7, 8, 9, 10], ok: function(){ return !!(G.story && G.story.asa); }, txt: function(){
+      return 'ヨシュタさんは、わたしの朝顔を見るたびに「チセさんの青に、だいぶ近づいたな」と言ってくれる。\nうれしい。でも、そのたびに、もっと近づけなきゃと思ってしまう。\nわたしが咲かせたいのは、本当にその青なのかな。'; } },
+  { id: 't_yoshi', y: 3, after: 'y_1', gap: 12, ok: function(){ return sbStoryDone('asa'); }, txt: function(){
       return 'ヨシュタさんに、思っていたことを言ってしまった。\n「おばあちゃんの青と同じじゃなくていいと思うんです」。\nヨシュタさんは怒らなかった。お茶を、もう一杯いれてくれた。'; },
     talk: [['yoshida', 'サナちゃん、この前の青はよかったな。もう少しで、チセさんの青そのものだ。'], ['sana', '……ヨシュタさん。わたし、おばあちゃんの青と、同じじゃなくていいと思うんです。'], ['yoshida', '…………。'], ['sana', 'ごめんなさい。でも、わたしの庭で咲いた花だから、わたしの青でいたいなって。'], ['yoshida', '……ふん。チセさんも、昔わしに同じことを言いおった。「あなたの青と同じじゃつまらないわ」とな。'], ['yoshida', 'ほれ、茶が冷める。もう一杯飲んでいけ。']] },
-  { id: 't_kaede', y: 3, ok: function(){ return sbMet('kaede') && G.story && G.story.hel && (G.story.hel.ch >= 2 || G.story.hel.ph === 'done'); }, txt: function(){
+  { id: 'y_3', after: 't_yoshi', gap: 36, months: [7, 8, 9, 10], ok: function(){ return true; }, txt: function(){
+      return 'ヨシュタさんの垣根に、わたしの庭の青が咲いていた。\nこぼれ種を拾って育てていたらしい。「捨てるのがもったいなかっただけだ」と言っていた。\n毎朝水をやっている人の言うことじゃないと思う。'; },
+    talk: [['', '朝顔の季節。ヨシュタさんの家の前を通りかかると、垣根ごしに見覚えのある色が見えた。'], ['sana', 'あれ……この朝顔、わたしの庭の子と同じ色……？'], ['yoshida', '……なんだ、サナちゃんか。'], ['sana', 'ヨシュタさん、この朝顔、どうしたんですか？'], ['yoshida', 'あんたの家の前の溝に、こぼれた種が落ちとった。捨てるのがもったいなかっただけだ。'], ['sana', '……毎朝、水をやってるんですよね。土も、新しくなってる。'], ['yoshida', '…………ふん。チセさんの青とは、ちっとも似とらん。'], ['yoshida', 'だがな。……朝いちばんに見ると、悪くない色だ。']] },
+  { id: 'y_4', after: 'y_3', gap: 8, ok: function(){ return stAlbum(function(a){ return a.sp === 'asa' && a.gen >= 3 && a.mom && a.dad && a.mom !== a.dad && a.ph && /青|藤/.test(colorName(a.ph)); }); }, txt: function(){
+      return '朝露の輪の集まりで、ヨシュタさんがわたしの青を「うちの輪の新しい青だ」と言ってくれた。\nおばあちゃんの青と、わたしの青。\nどっちも、この町の青になった。'; },
+    talk: [['', '朝露の輪の集まりの朝。ヨシュタさんに呼ばれて、サナは自分の青い朝顔の鉢をひとつ抱えていった。'], ['yoshida', 'おうい、みんな。見てくれ。これが、うちの輪の新しい青だ。'], ['sana', 'ヨ、ヨシュタさん！？'], ['yoshida', 'チセさんの青とは違う。だがな、わしはこっちの青も好きだ。……わしの垣根にも咲いとるしな。'], ['', '輪の人たちが鉢のまわりに集まって、口々に花の名前をたずねた。'], ['sana', '名前は……まだ決めてないんです。でも、おばあちゃんの青のとなりに並べても、はずかしくない花にします。'], ['yoshida', 'ああ。チセさんも、きっとそう言う。']] },
+  // カエラ「捨てられなかった一通」: 起 k_1 → 承 t_kaede → 転 k_3 → 結 k_4
+  { id: 'k_1', ok: function(){ return (G.trophies || []).length > 0 && sbMet('kaede'); }, txt: function(){
+      return '品評会の会場で、カエラさんがものすごく悔しそうな顔をしていた。\nあとで「次は負けないわよ」と言われた。\n上品なカエラさんの、あんな顔をはじめて見た。'; } },
+  { id: 't_kaede', y: 3, after: 'k_1', gap: 12, ok: function(){ return sbMet('kaede') && G.story && G.story.hel && (G.story.hel.ch >= 2 || G.story.hel.ph === 'done'); }, txt: function(){
       return 'カエラさんに、おばあちゃんの帳面の話をしていたら、「思い出より、今咲いている花を見なさい」と言われた。\nカエラさんは、昔の手紙も日記も、ぜんぶ捨ててしまう人らしい。\nわたしにはまだ、そこまではできない。でも、今咲いている花は、ちゃんと見ていようと思う。'; },
-    talk: [['sana', 'おばあちゃんの帳面、まだ読んでいないページがあるんです。読むたびに、おばあちゃんならどうしたかなって考えちゃって。'], ['kaede', 'ふうん。……サナさん、そこの鉢、今朝咲いたばかりでしょう。'], ['sana', 'え？ あ、はい。'], ['kaede', '思い出より、今咲いている花を見なさい。チセさんの帳面は逃げないけれど、その花は三日で散るわ。'], ['kaede', 'わたしはね、昔の手紙も日記も、ぜんぶ捨ててしまうの。そうしないと、つい後ろばかり見てしまうから。'], ['sana', '……わたしは、捨てられないかもしれません。でも、今日の花はちゃんと見ます。'], ['kaede', 'ええ、それで十分よ。']] }
+    talk: [['sana', 'おばあちゃんの帳面、まだ読んでいないページがあるんです。読むたびに、おばあちゃんならどうしたかなって考えちゃって。'], ['kaede', 'ふうん。……サナさん、そこの鉢、今朝咲いたばかりでしょう。'], ['sana', 'え？ あ、はい。'], ['kaede', '思い出より、今咲いている花を見なさい。チセさんの帳面は逃げないけれど、その花は三日で散るわ。'], ['kaede', 'わたしはね、昔の手紙も日記も、ぜんぶ捨ててしまうの。そうしないと、つい後ろばかり見てしまうから。'], ['sana', '……わたしは、捨てられないかもしれません。でも、今日の花はちゃんと見ます。'], ['kaede', 'ええ、それで十分よ。']] },
+  { id: 'k_3', after: 't_kaede', gap: 36, months: [12, 1, 2], ok: function(){ return true; }, txt: function(){
+      return 'カエラさんの温室で、カエラさんが古い手紙を手にしていた。おばあちゃんからの手紙だった。\n昔の手紙はぜんぶ捨てる人なのに、これだけは捨てられないらしい。\nカエラさんにも、そういう一通があるんだ。'; },
+    talk: function(){ return [['', '冬の午後。カエラさんの温室をたずねると、カエラさんは作業台の前で、一通の古い手紙を手にしたまま立っていた。'], ['sana', 'カエラさん……？'], ['kaede', 'あら、サナさん。……見られちゃったわね。'], ['kaede', typeof frLevel === 'function' && frLevel('kaede') >= 4 ? 'この前、株を枯らしたときの話をしたでしょう。そのときチセさんがくれた手紙よ。' : 'ずっと昔、大事な株をみんな枯らしてしまったことがあるの。花集めをやめようと思ったとき、チセさんがくれた手紙よ。'], ['kaede', '昔の手紙はぜんぶ捨てる、なんて言っておいて、これだけは毎年、捨てようとして捨てられないの。'], ['sana', '……捨てなくても、いいと思います。'], ['kaede', 'ふふ。サナさんなら、そう言うと思った。']]; } },
+  { id: 'k_4', after: 'k_3', gap: 8, months: [3, 4, 5], ok: function(){ return true; }, txt: function(){
+      return 'カエラさんから、おばあちゃんの手紙を預かった。帳面の最初のページのとなりにはさんだ。\n思い出を捨てなくても、前を見ていられる。\nカエラさんに教わった気がする。'; },
+    talk: [['kaede', 'サナさん、これをあなたに預けたいの。'], ['sana', 'これ……おばあちゃんの手紙。いいんですか？'], ['kaede', '思い出はね、持っているべき人のところにあるほうがいいの。わたしが持っていると、いつまでも後ろを向いてしまうから。'], ['kaede', 'それに、あなたなら捨てずに、ちゃんと前を向いていられるでしょう？'], ['', '手紙には、チセの字でこう書いてあった。「花は、待つ人のところに咲くのよ。あなたの温室も、きっとまた。」'], ['sana', '……おばあちゃんの帳面にはさんでおきます。いちばん最初のページのとなりに。'], ['kaede', 'ええ。……さあ、今日はどの花を見せてくれるの？']] }
 ];
 // ---- 母からの手紙（春4月・秋10月、1年目だけ引っ越しの週） ----
 var SB_LETTERS = [
@@ -14334,9 +14354,14 @@ function sbLetterText(L, i){
 function sbTick(notes, quiet){
   var s = G.sb; if (!s) return;
   var y = sbYear(), np = 0, nl = 0;
+  // v7.46: 承の場面をもう見たセーブは、起を書いたことにする（順番が逆にならないように）
+  if (s.done.t_yoshi != null && s.done.y_1 == null) s.done.y_1 = s.done.t_yoshi;
+  if (s.done.t_kaede != null && s.done.k_1 == null) s.done.k_1 = s.done.t_kaede;
   SB_PAGES.forEach(function(P){
     if (s.done[P.id] != null) return;
     if (P.y && y < P.y) return;
+    if (P.after && (s.done[P.after] == null || G.week - s.done[P.after] < (P.gap || 0))) return;
+    if (P.months && P.months.indexOf(sbMon()) < 0) return;
     var due = P.at != null ? G.week >= P.at : (function(){ try { return !!P.ok(); } catch (e) { return false; } })();
     if (!due) return;
     // 過ぎた分をまとめて書くとき、会話つきの場面は読まれるまで待つ
@@ -14411,7 +14436,7 @@ function sbShow(tab){
 }
 function sbPlayTalk(id, then){
   var P = sbPageDef(id); if (!P || !P.talk) { then(); return; }
-  playTalk('サナのページ', P.talk, then, 'ページを読む');
+  playTalk('サナのページ', typeof P.talk === 'function' ? P.talk() : P.talk, then, 'ページを読む');
 }
 document.addEventListener('click', function(e){
   var el = e.target.closest('[data-act]'); if (!el) return;
